@@ -325,14 +325,14 @@ public struct NavigationStack : View, Renderable {
         let bottomItems = placedItems.bottom
         let keyboardItems = placedItems.keyboard
 
-        let showTopBar: Bool
+        let showTopBarAsked: Bool
         switch topBarPreferences?.visibility ?? Visibility.automatic {
         case .hidden:
-            showTopBar = false
+            showTopBarAsked = false
         case .visible:
-            showTopBar = true
+            showTopBarAsked = true
         case .automatic:
-            showTopBar = !arguments.isRoot || hasTitle || principalItem != nil || topLeadingItems.size > 0 || topTrailingItems.size > 0
+            showTopBarAsked = !arguments.isRoot || hasTitle || principalItem != nil || topLeadingItems.size > 0 || topTrailingItems.size > 0
         }
         let searchFieldPadding = 16.dp
         let density = LocalDensity.current
@@ -342,6 +342,13 @@ public struct NavigationStack : View, Renderable {
 
         let searchableStatePreference = rememberSaveable(stateSaver: context.stateSaver as! Saver<Preference<SearchableState?>, Any>) { mutableStateOf(Preference<SearchableState?>(key: SearchableStatePreferenceKey.self)) }
         let searchableStateCollector = PreferenceCollector<SearchableState?>(key: SearchableStatePreferenceKey.self, state: searchableStatePreference)
+        // While a search is under way its field takes the bar's place on a phone, as UIKit's search in the bar's drawer does
+        // (Flat-Six patch): the bar — its title and its items — goes, and the field stands under the status bar with its
+        // Cancel; Skip kept the bar and a large title over the field, and on a phone on its side the keyboard left nothing
+        // of the search's results in view. Not on a tablet-sized window, where an iPad's search stands in its bar
+        let searchUnderWay = arguments.isRoot && (EnvironmentValues.shared._searchableState ?? searchableStatePreference.value.reduced)?.isSearching.value == true
+        let phoneSized = EnvironmentValues.shared.horizontalSizeClass == UserInterfaceSizeClass.compact || EnvironmentValues.shared.verticalSizeClass == UserInterfaceSizeClass.compact
+        let showTopBar = showTopBarAsked && !(searchUnderWay && phoneSized)
 
         let scrollToTop = rememberSaveable(stateSaver: context.stateSaver as! Saver<Preference<ScrollToTopAction>, Any>) { mutableStateOf(Preference<ScrollToTopAction>(key: ScrollToTopPreferenceKey.self)) }
         let scrollToTopCollector = PreferenceCollector<ScrollToTopAction>(key: ScrollToTopPreferenceKey.self, state: scrollToTop)
