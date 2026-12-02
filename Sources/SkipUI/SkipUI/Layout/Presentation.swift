@@ -216,6 +216,7 @@ final class PresentedContent {
             // taskbar. Read here, in the sheet's own composition, where its insets are accurate.
             let cardBottomBar = isCard ? max(0.dp, WindowInsets.systemBars.asPaddingValues().calculateBottomPadding() - WindowInsets.ime.asPaddingValues().calculateBottomPadding()) : 0.dp
             let cardRoomHeight = min(cardHeight, windowHeight - cardBottomBar - 88.dp)
+            var cardRoom = cardRoomHeight
 
             let detentPreferences = rememberSaveable(stateSaver: context.stateSaver as! Saver<Preference<PresentationDetentPreferences>, Any>) { mutableStateOf(Preference<PresentationDetentPreferences>(key: PresentationDetentPreferenceKey.self)) }
             let detentPreferencesCollector = PreferenceCollector<PresentationDetentPreferences>(key: PresentationDetentPreferences.self, state: detentPreferences)
@@ -233,6 +234,13 @@ final class PresentedContent {
                 let under = top + cardRoomHeight + 16.dp - keyboardTop
                 if under > 0.dp {
                     top = max(WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding(), top - under)
+                }
+                // …and no taller than the room it leaves over the keyboard (Flat-Six patch): brought up to the status bar
+                // and still taller, its foot stood under the keyboard with its content laid out the card's whole height —
+                // nothing to scroll, so a field low in it, and the button under it, were typed and tapped unseen
+                let overKeyboard = keyboardTop - 16.dp - top
+                if WindowInsets.ime.asPaddingValues().calculateBottomPadding() > 0.dp && overKeyboard < cardRoom {
+                    cardRoom = max(overKeyboard, 88.dp)
                 }
                 topInset.value = top
                 androidx.compose.foundation.layout.Spacer(modifier: Modifier.fillMaxWidth().height(top).clickable(interactionSource: nil, indication: nil, enabled: !interactiveDismissDisabled, onClick: { isPresented.set(false) }))
@@ -296,7 +304,7 @@ final class PresentedContent {
             }
 
             let clipShape = isCard ? RoundedCornerShape(cardCornerRadius.dp) : RoundedCornerShape(topStart: isFullScreen || isCompactHeight ? 0.dp : overlayPresentationCornerRadius.dp, topEnd: isFullScreen || isCompactHeight ? 0.dp : overlayPresentationCornerRadius.dp)
-            let contentModifier = isCard ? Modifier.fillMaxWidth().height(cardRoomHeight).clip(clipShape) : Modifier.weight(Float(1.0)).clip(clipShape)
+            let contentModifier = isCard ? Modifier.fillMaxWidth().height(cardRoom).clip(clipShape) : Modifier.weight(Float(1.0)).clip(clipShape)
             // A sheet at its full height stays there (Flat-Six patch): what a drag up leaves over at the end of a list in it
             // is taken before Material's sheet moves itself up by it (HoldSheetAtTopConnection)
             let heldModifier = contentModifier.nestedScroll(HoldSheetAtTopConnection())
