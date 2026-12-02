@@ -986,6 +986,12 @@ public struct NavigationStack : View, Renderable {
 
     @Composable private func useInlineTitleDisplayMode(for titleDisplayMode: ToolbarTitleDisplayMode, safeArea: SafeArea?) -> Bool {
         guard titleDisplayMode == .automatic else {
+            // A large title is inline in a compact height too, as UIKit draws it (Flat-Six patch): a phone on its side
+            // shows no large title, whatever the page asks for — Skip kept one, a row of the little height a phone on its
+            // side has, and with the keyboard up the title, the bar and the keyboard filled the screen
+            if titleDisplayMode == ToolbarTitleDisplayMode.large && EnvironmentValues.shared.verticalSizeClass == UserInterfaceSizeClass.compact {
+                return true
+            }
             return titleDisplayMode == ToolbarTitleDisplayMode.inline
         }
         // Default to inline in a compact height or a sheet: UIKit shows a large title only in a regular height, so a
