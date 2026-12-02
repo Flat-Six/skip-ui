@@ -36,10 +36,14 @@ internal class GeometryReaderState {
     val insetsPx: GeometryReaderInsets get() = insets.value
 
     /**
-     * The insets of this composition's safe area, not a state (Flat-Six patch): for a reader made with the size it is
-     * laid out at, its size and its insets from the same frame (GeometryReader).
+     * The insets of this composition's safe area (Flat-Six patch): for a reader made with the size it is laid out at,
+     * its size and its insets from the same frame (GeometryReader). A state, read by that content alone: a safe area
+     * that moves with no new size — the system bars' insets arriving after a reader's first layout, as a window opens
+     * on its side — makes the content again with the insets it now has; read as a plain value, the content kept the
+     * first layout's insets until something else made it again. Written only when the insets' distances change.
      */
-    val composedInsetsPx: GeometryReaderInsets get() = insetsOf(composedArea)
+    val composedInsetsPx: GeometryReaderInsets get() = composedInsets.value
+    private val composedInsets = mutableStateOf(GeometryReaderInsets())
 
     /** The latest composition's safe area: the one the next layout is padded by (Flat-Six patch, update). */
     private var composedArea: SafeArea? = null
@@ -61,6 +65,7 @@ internal class GeometryReaderState {
      */
     fun updateSafeArea(area: SafeArea?) {
         composedArea = area
+        composedInsets.value = insetsOf(area)   // equal insets: no notification (structural equality)
         if (layout.value == null) {
             insets.value = insetsOf(area)
         }
