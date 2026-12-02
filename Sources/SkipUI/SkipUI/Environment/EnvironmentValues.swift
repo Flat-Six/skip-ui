@@ -994,6 +994,13 @@ extension EnvironmentValues {
         set { setBuiltinValue(key: "_scrollViewAxes", value: newValue, defaultValue: { Axis.Set(rawValue: 0) }) }
     }
 
+    /// Where the views with an id stand in the plain vertical scroll view around them, for ScrollViewReader's scrollTo
+    /// (Flat-Six patch: ScrollView)
+    var _scrollPlaces: ScrollPlaces? {
+        get { builtinValue(key: "_scrollPlaces", defaultValue: { nil }) as! ScrollPlaces? }
+        set { setBuiltinValue(key: "_scrollPlaces", value: newValue, defaultValue: { nil }) }
+    }
+
     var _searchableState: SearchableState? {
         get { builtinValue(key: "_searchableState", defaultValue: { nil }) as! SearchableState? }
         set { setBuiltinValue(key: "_searchableState", value: newValue, defaultValue: { nil }) }

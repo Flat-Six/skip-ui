@@ -1796,8 +1796,13 @@ final class TagModifier: RenderModifier {
     }
 
     @Composable override func Render(content: Renderable, context: ComposeContext) -> Void {
+        var context = context
+        // where a view with an id stands in the plain scroll view around it, for ScrollViewReader's scrollTo (Flat-Six
+        // patch: ScrollView)
+        if role == .id, let places = EnvironmentValues.shared._scrollPlaces, let key = value as? AnyHashable {
+            context.modifier = context.modifier.onGloballyPositioned { places.places[key] = $0 }
+        }
         if let stateSaver {
-            var context = context
             context.stateSaver = stateSaver
             androidx.compose.runtime.key(value ?? Self.defaultIdValue) {
                 super.Render(content: content, context: context)

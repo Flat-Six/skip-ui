@@ -23,6 +23,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import skip.model.StateTracking
@@ -63,12 +65,19 @@ public struct ScrollView : View, Renderable {
         let wantsHorizontalScroll = axes.contains(.horizontal) && !builtinScrollAxisSet.value.reduced.contains(Axis.Set.horizontal)
         var scrollModifier: Modifier = Modifier
         var effectiveScrollAxes: Axis.Set = []
+        // ScrollViewReader's scrollTo for what a plain scroll view lays out itself (Flat-Six patch): a lazy container
+        // answers it with its rows' places, but a plain scroll view had no answer, and a proxy's scroll did nothing — a page
+        // that brings its field and the button under it over the keyboard stood still, the button under the keyboard.
+        // Each view with an id says where it stands in the content (TagModifier), and the scroll puts its anchor's point
+        // on the same point of the visible content, as SwiftUI places it; with no anchor, the least scroll that shows it
+        let scrollPlaces = remember { ScrollPlaces() }
         if wantsVerticalScroll {
             // the screenshot tool's scroll to its foot, sized by the viewport (Flat-Six patch)
             scrollModifier = scrollModifier.then(HarnessScrollRegistration(canScroll: { scrollState.maxValue > 0 }, canScrollForward: { scrollState.value < scrollState.maxValue }, toEnd: {
                 coroutineScope.launch { scrollState.scrollTo(scrollState.maxValue) }
             }))
             scrollModifier = scrollModifier.verticalScroll(scrollState, enabled: !isScrollDisabled)
+            scrollModifier = scrollModifier.onGloballyPositioned { scrollPlaces.content = $0 }
             effectiveScrollAxes.insert(Axis.Set.vertical)
             if !axes.contains(.horizontal) && !isScrollDisabled {
                 // Integrate with our scroll-to-top navigation bar taps
@@ -77,6 +86,22 @@ public struct ScrollView : View, Renderable {
                         scrollState.animateScrollTo(0)
                     }
                 })
+                // …and a proxy's scroll to an id: inside withAnimation it animates, as a list's does — the scope's
+                // transaction while it runs, its marker after
+                let scrollTo: (Any, UnitPoint?) -> Void = { id, anchor in
+                    let inScope = (StateTracking.currentTransaction as? Transaction)?.animation != nil
+                    coroutineScope.launch {
+                        guard let to = scrollPlaces.offset(of: id, anchor: anchor, scrolled: scrollState.value, viewport: scrollState.viewportSize, maxValue: scrollState.maxValue) else {
+                            return
+                        }
+                        if inScope || Animation.isInWithAnimation {
+                            scrollState.animateScrollTo(to)
+                        } else {
+                            scrollState.scrollTo(to)
+                        }
+                    }
+                }
+                PreferenceValues.shared.contribute(context: context, key: ScrollToIDPreferenceKey.self, value: ScrollToIDAction(key: scrollState, anchoredAction: scrollTo, action: { id in scrollTo(id, nil) }))
             }
         }
         if wantsHorizontalScroll {
@@ -137,6 +162,9 @@ public struct ScrollView : View, Renderable {
                         }
                         EnvironmentValues.shared.setValues {
                             $0.set_scrollViewAxes(axes)
+                            if wantsVerticalScroll {
+                                $0.set_scrollPlaces(scrollPlaces)   // where its views with an id stand (Flat-Six patch)
+                            }
                             return ComposeResult.ok
                         } in: {
                             PreferenceValues.shared.collectPreferences([builtinScrollAxisSetCollector]) {
@@ -266,6 +294,35 @@ struct ScrollToIDAction : Equatable {
 
     static func ==(lhs: ScrollToIDAction, rhs: ScrollToIDAction) -> Bool {
         return lhs.key == rhs.key
+    }
+}
+
+/// Where each view with an id stands in a plain vertical scroll view's content, for ScrollViewReader's scrollTo
+/// (Flat-Six patch): the content's coordinates as the scroll moves it, and each view's as it is placed.
+final class ScrollPlaces {
+    var content: LayoutCoordinates? = nil
+    var places: [AnyHashable: LayoutCoordinates] = [:]
+
+    /// The scroll that puts the view with the id where the anchor says — the anchor's point in the view on the same point
+    /// of the visible content, as SwiftUI places it — or, with no anchor, the least scroll that shows it whole; nil where
+    /// the view is not in this content or needs no scroll.
+    func offset(of id: Any, anchor: UnitPoint?, scrolled: Int, viewport: Int, maxValue: Int) -> Int? {
+        guard let key = id as? AnyHashable, let content, let item = places[key], content.isAttached, item.isAttached else {
+            return nil
+        }
+        let box = content.localBoundingBoxOf(item, clipBounds: false)
+        let target: Float
+        if let anchor {
+            let share = Float(max(0.0, min(1.0, anchor.y)))
+            target = box.top - share * (Float(viewport) - box.height)
+        } else if box.top < Float(scrolled) {
+            target = box.top
+        } else if box.bottom > Float(scrolled + viewport) {
+            target = box.bottom - Float(viewport)
+        } else {
+            return nil
+        }
+        return max(0, min(maxValue, Int(target)))
     }
 }
 
