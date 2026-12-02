@@ -122,6 +122,14 @@ final class PresentationPlace {
                     insetLeft = Int(window.leftPx)
                     insetRight = Int(window.rightPx)
                 }
+                if clearOfKeyboard {
+                    // What is under the keyboard is not the presentation's (Flat-Six patch): its container keeps it clear
+                    // of the keyboard — Material's modal sheet pads its content for it — so the bottom's inset is only what
+                    // reaches above the keyboard's top, nothing while the keyboard is up. Taken again here, the keyboard's
+                    // height came off twice, and where the window is short for the keyboard — a phone on its side, a sheet
+                    // the screen's height less the keyboard — the content had no room at all and showed nothing
+                    insetBottom = max(0, insetBottom - WindowInsets.ime.getBottom(density))
+                }
                 var (safeLeft, safeTop, safeRight, safeBottom) = bounds
                 if systemBarEdges.contains(.top) {
                     safeTop += insetTop
