@@ -124,9 +124,7 @@ public struct LazyVGrid: View, Renderable {
                         scrollPositionState.value = ScrollPositionState(id: id)
                     }
                 }
-                if let scrollPosition = scrollPositionState.value {
-                    PreferenceValues.shared.contribute(context: context, key: ScrollPositionPreferenceKey.self, value: scrollPosition)
-                }
+                ContributeScrollPosition(state: scrollPositionState, context: context)
 
                 EnvironmentValues.shared.setValues {
                     $0.set_scrollTargetBehavior(nil)

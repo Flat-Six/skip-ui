@@ -16,6 +16,7 @@ import androidx.compose.material.pullrefresh.PullRefreshState
 import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -344,6 +345,17 @@ struct ScrollPositionPreferenceKey: PreferenceKey {
 
     static func reduce(value: inout ScrollPositionState, nextValue: () -> ScrollPositionState) {
         value = nextValue()
+    }
+}
+
+/// Contributes a lazy container's scroll position to `ScrollPositionPreferenceKey`.
+///
+/// The state changes whenever the container's first visible item changes, so it is read here, in a recompose scope of
+/// its own. Read in the container's own scope, each change recomposed that scope, which hands the lazy layout new item
+/// content and so recomposed every item the layout holds — every visible row again for each row scrolled past.
+@Composable func ContributeScrollPosition(state: MutableState<ScrollPositionState?>, context: ComposeContext) {
+    if let scrollPosition = state.value {
+        PreferenceValues.shared.contribute(context: context, key: ScrollPositionPreferenceKey.self, value: scrollPosition)
     }
 }
 #endif
