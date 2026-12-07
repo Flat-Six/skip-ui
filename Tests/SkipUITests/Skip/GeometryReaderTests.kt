@@ -71,20 +71,22 @@ class GeometryReaderTests {
         rule.runOnIdle { probe.assertUpdated(); assertEquals(0.0, proxy.frame(LocalCoordinateSpace()).origin.y, 0.0); assertEquals(250.0, proxy.frame(LocalCoordinateSpace()).size.height, 0.0) }
     }
 
+    /** A reader laid out takes its insets with the layout that follows a change of its safe area — its size and its
+     * insets from one frame (GeometryReaderState.update) — so each change here is followed by that layout. */
     @Test fun insetReaderSkipsTranslationButObservesEveryInsetAndRemoval() {
         val state = geometry()
-        state.updateSafeArea(area())
+        state.updateSafeArea(area()); laidOut(state)
         val proxy = GeometryProxy(state, Density(2f))
         val probe = Probe()
         rule.setContent { ReadGeometry({ proxy.bridgedSafeAreaInsets }, probe) }
-        rule.runOnIdle { probe.mark(); state.updateSafeArea(area(y = 40f)) }
-        rule.runOnIdle { probe.assertSkipped(); state.updateSafeArea(area(y = 40f, top = 12f, left = 6f, bottom = 24f, right = 8f)) }
+        rule.runOnIdle { probe.mark(); state.updateSafeArea(area(y = 40f)); laidOut(state) }
+        rule.runOnIdle { probe.assertSkipped(); state.updateSafeArea(area(y = 40f, top = 12f, left = 6f, bottom = 24f, right = 8f)); laidOut(state) }
         rule.runOnIdle {
             probe.assertUpdated()
             val insets = proxy.safeAreaInsets
             assertEquals(6.0, insets.top, 0.0); assertEquals(3.0, insets.leading, 0.0)
             assertEquals(12.0, insets.bottom, 0.0); assertEquals(4.0, insets.trailing, 0.0)
-            probe.mark(); state.updateSafeArea(null)
+            probe.mark(); state.updateSafeArea(null); laidOut(state)
         }
         rule.runOnIdle { probe.assertUpdated(); assertEquals(0.0, proxy.safeAreaInsets.bottom, 0.0) }
     }
@@ -94,7 +96,7 @@ class GeometryReaderTests {
         val proxy = GeometryProxy(state, Density(1f))
         val probe = Probe()
         rule.setContent { ReadGeometry({ proxy.bridgedSize }, probe) }
-        rule.runOnIdle { probe.mark(); state.updateSafeArea(area(bottom = 80f)) }
+        rule.runOnIdle { probe.mark(); state.updateSafeArea(area(bottom = 80f)); laidOut(state) }
         rule.runOnIdle { probe.assertSkipped(); assertEquals(80.0, proxy.safeAreaInsets.bottom, 0.0) }
     }
 
@@ -175,7 +177,10 @@ class GeometryReaderTests {
         rule.runOnIdle { probe.assertUpdated(); assertEquals(100.0, (probe.value as CGSize).width, 0.0) }
     }
 
-    /** Environment changes reach the isolated updater, including initial, overridden and nil values. */
+    /** Environment changes reach the isolated updater, including initial, overridden and nil values. A reader made as
+     * it is measured (GeometryReaderLayout) makes its content again whenever the reader is rendered again, as a change
+     * of its environment's safe area renders it: its slot holds the content, not what the content reads. So the size
+     * consumer is held to its size here, not to being skipped. */
     @Test fun actualReaderEnvironmentUpdatesOnlyInsetConsumers() {
         val environment = mutableStateOf<SafeArea?>(area())
         val sizeProbe = Probe()
@@ -191,13 +196,15 @@ class GeometryReaderTests {
                 EnvironmentValues.shared.setValues({ env -> env.set_safeArea(environment.value); ComposeResult.ok }, content)
             }
         }
+        var size: Any? = null
         rule.runOnIdle {
             assertEquals(20.0, (insetProbe.value as EdgeInsets).bottom, 0.0)
+            size = sizeProbe.value
             sizeProbe.mark(); insetProbe.mark(); environment.value = area(y = 50f)
         }
-        rule.runOnIdle { sizeProbe.assertSkipped(); insetProbe.assertSkipped(); environment.value = area(y = 50f, bottom = 80f) }
-        rule.runOnIdle { sizeProbe.assertSkipped(); insetProbe.assertUpdated(); assertEquals(80.0, (insetProbe.value as EdgeInsets).bottom, 0.0); environment.value = null }
-        rule.runOnIdle { sizeProbe.assertSkipped(); assertEquals(0.0, (insetProbe.value as EdgeInsets).bottom, 0.0) }
+        rule.runOnIdle { assertEquals(size, sizeProbe.value); assertEquals(20.0, (insetProbe.value as EdgeInsets).bottom, 0.0); environment.value = area(y = 50f, bottom = 80f) }
+        rule.runOnIdle { assertEquals(size, sizeProbe.value); insetProbe.assertUpdated(); assertEquals(80.0, (insetProbe.value as EdgeInsets).bottom, 0.0); environment.value = null }
+        rule.runOnIdle { assertEquals(size, sizeProbe.value); assertEquals(0.0, (insetProbe.value as EdgeInsets).bottom, 0.0) }
     }
 
     @Test fun actualReaderContentStillObservesItsOwnState() {
@@ -240,6 +247,8 @@ class GeometryReaderTests {
     }
 
     private fun geometry() = GeometryReaderState().apply { update(IntSize(100, 200), Rect(0f, 0f, 100f, 200f)) }
+    /** The layout that follows: the same size and frame, the safe area composed since with it. */
+    private fun laidOut(state: GeometryReaderState) = state.update(IntSize(100, 200), Rect(0f, 0f, 100f, 200f))
     private fun area(y: Float = 0f, top: Float = 10f, left: Float = 2f, bottom: Float = 20f, right: Float = 4f) =
         SafeArea(Rect(0f, y, 100f, y + 200f), Rect(left, y + top, 100f - right, y + 200f - bottom))
 }

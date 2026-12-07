@@ -366,6 +366,12 @@ final class LayoutTests: XCSnapshotTestCase {
             throw XCTSkip("fails on Android")
         }
 
+        // macOS 27 draws the lower edge of the crossbar a little lighter than macOS 26, where these pixels were taken
+        #if SKIP
+        let crossbar = "8F F6 F6 FF FF F6 F6 C9 00"
+        #else
+        let crossbar = ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 ? "82 DE DE F4 FC DE DE B7 00" : "8F F6 F6 FF FF F6 F6 C9 00"
+        #endif
         XCTAssertEqual(try render(compact: 2, view: ZStack {
             Text("T").foregroundColor(Color.white)
         }.background(Color.black)).pixmap,
@@ -396,7 +402,7 @@ final class LayoutTests: XCSnapshotTestCase {
         00 00 00 00 00 00 00 00 00
         00 00 00 00 00 00 00 00 00
         53 92 92 92 92 92 92 76 00
-        8F F6 F6 FF FF F6 F6 C9 00
+        \(crossbar)
         00 00 00 A8 E5 00 00 00 00
         00 00 00 A8 E5 00 00 00 00
         00 00 00 A8 E5 00 00 00 00
